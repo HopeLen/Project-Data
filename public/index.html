@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>P2P File Share</title>
+  </head>
+  <body>
+    <h1>P2P File Transfer</h1>
+    <input type="file" id="fileInput" />
+    <button id="sendBtn">Send</button>
+    <div id="status"></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      let peerConnection;
+      const fileInput = document.getElementById("fileInput");
+
+      socket.on("connect", () => {
+        console.log("Connected:", socket.id);
+      });
+
+      socket.on("signal", async ({ sender, signal }) => {
+        if (!peerConnection) initPeer(sender);
+        await peerConnection.setRemoteDescription(signal);
+        if (signal.type === "offer") {
+          const answer = await peerConnection.createAnswer();
+          await peerConnection.setLocalDescription(answer);
+          socket.emit("signal", { target: sender, signal: peerConnection.localDescription });
+        }
+      });
+
+      async function initPeer(target) {
+        peerConnection = new RTCPeerConnection();
+        const channel = peerConnection.createDataChannel("fileChannel");
+
+        channel.onopen = () => console.log("Data channel open!");
+        channel.onmessage = (e) => console.log("Received:", e.data);
+
+        peerConnection.onicecandidate = ({ candidate }) => {
+          if (candidate) socket.emit("signal", { target, signal: { candidate } });
+        };
+
+        const offer = await peerConnection.createOffer();
+        await peerConnection.setLocalDescription(offer);
+        socket.emit("signal", { target, signal: offer });
+      }
+    </script>
+  </body>
+</html>
